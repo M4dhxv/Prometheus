@@ -1,0 +1,225 @@
+"""
+01_scrape_jobs.py — Stage 1: Job Posting Scraper.
+
+Searches Google (via Apify) for job postings that reveal active FP&A
+investment at target companies. Builds queries dynamically from config.py,
+deduplicates by URL, and saves to data/raw_job_signals.csv.
+"""
+
+import time
+import logging
+from datetime import datetime, timezone
+from typing import List, Dict, Optional
+
+import sys, os
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+import config
+from utils.apify_client import run_search
+from utils.csv_store import read_csv, write_csv, get_existing_urls
+from utils.date_parser import extract_signal_date
+
+logger = logging.getLogger(__name__)
+
+
+def _build_role_queries(countries: List[str]) -> List[Dict[str, str]]:
+    """
+    Build Query Set A: one query per role per country.
+
+    Returns list of dicts with 'query' and 'country' keys.
+    """
+    queries = []
+    for country in countries:
+        for role in config.ROLE_TYPES:
+            q = f'"{role}" "{country}" (site:linkedin.com/jobs/view OR site:indeed.com OR site:glassdoor.com)'
+            queries.append({"query": q, "country": country})
+    return queries
+
+
+def _build_intent_queries(countries: List[str]) -> List[Dict[str, str]]:
+    """
+    Build Query Set B: intent-specific job search patterns per country.
+
+    Returns list of dicts with 'query' and 'country' keys.
+    """
+    queries = []
+    for country in countries:
+        for pattern in config.JOB_INTENT_QUERIES:
+            q = pattern.replace("{country}", country)
+            queries.append({"query": q, "country": country})
+    return queries
+
+
+def _build_boutique_queries(countries: List[str]) -> List[Dict[str, str]]:
+    """
+    Build Query Set C: accounting boutique job search patterns per country.
+
+    Returns list of dicts with 'query' and 'country' keys.
+    """
+    queries = []
+    for country in countries:
+        for pattern in config.JOB_BOUTIQUE_QUERIES:
+            q = pattern.replace("{country}", country)
+            queries.append({"query": q, "country": country})
+    return queries
+
+
+def _build_multilingual_role_queries(countries: List[str]) -> List[Dict[str, str]]:
+    """
+    Build local-language role queries per country.
+
+    For each country, checks COUNTRY_LANGUAGES and generates role queries
+    using French and/or German role lists with local country names.
+    English-only countries are already covered by _build_role_queries.
+    """
+    queries = []
+    for country in countries:
+        languages = config.COUNTRY_LANGUAGES.get(country, ["english"])
+        for lang in languages:
+            if lang == "english":
+                continue  # already covered by _build_role_queries
+            local_name = config.COUNTRY_LOCAL_NAMES.get(country, {}).get(lang, country)
+            if lang == "french":
+                role_list = config.FRENCH_ROLE_QUERIES
+            elif lang == "german":
+                role_list = config.GERMAN_ROLE_QUERIES
+            else:
+                continue
+            for role in role_list:
+                q = f'"{role}" "{local_name}" (site:linkedin.com/jobs/view OR site:indeed.com OR site:glassdoor.com)'
+                queries.append({"query": q, "country": country, "language": lang})
+    return queries
+
+
+def _build_multilingual_intent_queries(countries: List[str]) -> List[Dict[str, str]]:
+    """
+    Build local-language job intent queries per country.
+
+    For each country, checks COUNTRY_LANGUAGES and generates intent queries
+    using French and/or German patterns with local country names.
+    """
+    queries = []
+    for country in countries:
+        languages = config.COUNTRY_LANGUAGES.get(country, ["english"])
+        for lang in languages:
+            if lang == "english":
+                continue  # already covered by _build_intent_queries
+            local_name = config.COUNTRY_LOCAL_NAMES.get(country, {}).get(lang, country)
+            if lang == "french":
+                pattern_list = config.FRENCH_JOB_INTENT_QUERIES
+            elif lang == "german":
+                pattern_list = config.GERMAN_JOB_INTENT_QUERIES
+            else:
+                continue
+            for pattern in pattern_list:
+                q = pattern.replace("{country}", local_name)
+                queries.append({"query": q, "country": country, "language": lang})
+    return queries
+
+
+def run(countries: Optional[List[str]] = None) -> str:
+    """
+    Execute Stage 1: scrape job postings via Apify.
+
+    Args:
+        countries: List of countries to search. Defaults to config.COUNTRIES.
+
+    Returns:
+        Path to the output CSV file.
+    """
+    countries = countries or config.COUNTRIES
+    output_path = config.RAW_JOBS_CSV
+
+    logger.info("=" * 60)
+    logger.info("STAGE 1 — Job Posting Scraper")
+    logger.info("=" * 60)
+    logger.info(f"Countries: {', '.join(countries)}")
+
+    # Load existing URLs for deduplication (idempotent runs)
+    existing_urls = get_existing_urls(output_path)
+    logger.info(f"Existing URLs in output: {len(existing_urls)}")
+
+    # Build all queries (English)
+    role_queries = _build_role_queries(countries)
+    intent_queries = _build_intent_queries(countries)
+    boutique_queries = _build_boutique_queries(countries)
+
+    # Build multilingual queries (French/German)
+    ml_role_queries = _build_multilingual_role_queries(countries)
+    ml_intent_queries = _build_multilingual_intent_queries(countries)
+
+    all_queries = role_queries + intent_queries + boutique_queries + ml_role_queries + ml_intent_queries
+    logger.info(
+        f"Total queries to run: {len(all_queries)} "
+        f"({len(role_queries)} EN role + {len(intent_queries)} EN intent "
+        f"+ {len(boutique_queries)} boutique "
+        f"+ {len(ml_role_queries)} multilingual role + {len(ml_intent_queries)} multilingual intent)"
+    )
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    new_rows = []
+    total_results = 0
+
+    for i, qinfo in enumerate(all_queries, 1):
+        query = qinfo["query"]
+        country = qinfo["country"]
+        logger.info(f"[{i}/{len(all_queries)}] Searching: {query[:80]}...")
+
+        results = run_search(query, max_results=config.MAX_RESULTS_PER_QUERY)
+        total_results += len(results)
+
+        for r in results:
+            url = r.get("url", "").strip()
+            if not url or url in existing_urls:
+                continue
+
+            existing_urls.add(url)
+            snippet = r.get("snippet", "")
+
+            # For individual LinkedIn job view pages, prefer full pageContent
+            if "linkedin.com/jobs/view" in url:
+                page_content = r.get("pageContent", "")
+                if page_content and len(page_content) > 200:
+                    snippet = page_content[:2000]
+
+            new_rows.append({
+                "url": url,
+                "title": r.get("title", ""),
+                "snippet": snippet,
+                "domain": r.get("domain", ""),
+                "search_query": query,
+                "country": country,
+                "date_scraped": now_iso,
+                "source_type": "job_posting",
+                "signal_date": extract_signal_date(snippet),
+                "query_language": qinfo.get("language", "english"),
+            })
+
+        # Delay between Apify queries to avoid rate-limit cascades
+        if i < len(all_queries):
+            time.sleep(config.APIFY_QUERY_DELAY_SECONDS)
+
+    # Save results
+    if new_rows:
+        # Read existing data and merge
+        existing_rows = read_csv(output_path)
+        all_rows = existing_rows + new_rows
+        write_csv(output_path, all_rows, config.RAW_SIGNAL_FIELDS)
+    else:
+        # Ensure file exists even if no new results
+        existing_rows = read_csv(output_path)
+        if not existing_rows:
+            write_csv(output_path, [], config.RAW_SIGNAL_FIELDS)
+
+    logger.info("-" * 60)
+    logger.info(f"Scraped {len(new_rows)} job signals across {len(all_queries)} queries")
+    logger.info(f"Total raw results received: {total_results}")
+    logger.info(f"New unique signals added: {len(new_rows)}")
+    logger.info(f"Output: {output_path}")
+
+    return str(output_path)
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
+    run()

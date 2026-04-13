@@ -1,0 +1,25 @@
+# ── Credentials ────────────────────────────
+.env
+.env.local
+.env.production
+
+# ── Python ─────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+*.egg
+
+# ── Data (intermediate + final output) ─────
+data/
+
+# ── IDE ────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store

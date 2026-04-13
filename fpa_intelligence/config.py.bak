@@ -1,0 +1,492 @@
+"""
+config.py — Central configuration for the FP&A Lead Intelligence Pipeline.
+
+All tunable parameters live here. Edit this file to adjust countries,
+score thresholds, search roles, market weightings, and API settings.
+"""
+
+import os
+from pathlib import Path
+
+# ═══════════════════════════════════════════════════════════
+# PATHS
+# ═══════════════════════════════════════════════════════════
+
+# Root directory of the project
+PROJECT_ROOT = Path(__file__).parent
+
+# All intermediate and final data lives here
+DATA_DIR = PROJECT_ROOT / "data"
+
+# ═══════════════════════════════════════════════════════════
+# TARGET MARKETS
+# ═══════════════════════════════════════════════════════════
+
+# Countries to search for leads
+COUNTRIES = ["UK", "France", "Germany", "Ireland", "Switzerland", "Luxembourg"]
+
+# Target distribution of leads across countries (soft targets, not hard caps)
+COUNTRY_WEIGHTS = {
+    "UK": 0.32,
+    "Germany": 0.22,
+    "France": 0.18,
+    "Switzerland": 0.12,
+    "Ireland": 0.09,
+    "Luxembourg": 0.07,
+}
+
+# ═══════════════════════════════════════════════════════════
+# ROLE TYPES — used in Stage 1 job search queries
+# ═══════════════════════════════════════════════════════════
+
+ROLE_TYPES = [
+    "Head of FP&A",
+    "Finance Director",
+    "CFO",
+    "Head of Finance",
+    "FP&A Manager",
+    "Financial Controller",
+    "VP Finance",
+    "Head of Digital Transformation",
+    "CEO",
+    "Managing Partner",
+]
+
+# ═══════════════════════════════════════════════════════════
+# STAGE 1 — Intent-specific job search patterns
+# {country} placeholder is replaced at runtime
+# ═══════════════════════════════════════════════════════════
+
+JOB_INTENT_QUERIES = [
+    '"FP&A" ("Anaplan" OR "Adaptive Planning" OR "Planful" OR "Prophix") "{country}"',
+    '"finance transformation" ("manager" OR "director" OR "lead") "{country}"',
+    '"FP&A" ("replace" OR "automate" OR "streamline") "Excel" "{country}"',
+    '"financial reporting" "automation" "{country}" site:linkedin.com/jobs/view',
+    '"management accounts" ("automate" OR "faster" OR "streamline") "{country}"',
+    '"Head of FP&A" "first hire" "{country}"',
+    '"building" "finance function" ("CFO" OR "Finance Director") "{country}"',
+    # High-intent patterns targeting individual job postings with explicit pain
+    '"hiring our first FP&A" "{country}" site:linkedin.com/jobs/view',
+    '"first dedicated FP&A" "{country}" site:linkedin.com/jobs/view',
+    '("build our FP&A function" OR "build the FP&A function") "{country}" site:linkedin.com/jobs/view',
+    '("establish our FP&A" OR "establish the FP&A function") "{country}" site:linkedin.com/jobs/view',
+    '"replace" "Excel" "FP&A" "{country}" site:linkedin.com/jobs/view',
+    '"automate" "financial reporting" "hiring" "{country}" site:linkedin.com/jobs/view',
+    '("no FP&A function" OR "no dedicated FP&A") "{country}" site:linkedin.com/jobs/view',
+    '"outgrown" "finance" "reporting" "{country}" site:linkedin.com/jobs/view',
+    '"manual" "consolidation" "finance" "hiring" "{country}" site:linkedin.com/jobs/view',
+    '"first finance hire" "{country}" site:linkedin.com/jobs/view',
+    '("Series A" OR "Series B") ("VP Finance" OR "CFO" OR "Head of Finance") "{country}" site:linkedin.com/jobs/view',
+]
+
+# ═══════════════════════════════════════════════════════════
+# STAGE 1 — Accounting boutique job search patterns (Segment 3)
+# {country} placeholder is replaced at runtime
+# ═══════════════════════════════════════════════════════════
+
+JOB_BOUTIQUE_QUERIES = [
+    '"CFO advisory" OR "outsourced CFO" "{country}" (site:linkedin.com/jobs/view OR site:indeed.com)',
+    '"accounting firm" ("FP&A" OR "management accounts") "{country}" site:linkedin.com/jobs/view',
+    '"fractional CFO" "{country}" ("team" OR "growing" OR "hiring") site:linkedin.com/jobs/view',
+    '"Head of Digital Transformation" "{country}" (site:linkedin.com/jobs/view OR site:indeed.com)',
+]
+
+# ═══════════════════════════════════════════════════════════
+# MULTILINGUAL — Local-language role queries
+# ═══════════════════════════════════════════════════════════
+
+FRENCH_ROLE_QUERIES = [
+    "Directeur Financier",
+    "Responsable FP&A",
+    "Directeur Général",
+    "Responsable Contrôle de Gestion",
+    "Chef Comptable",
+    "Directeur Administratif et Financier",
+    "DAF",
+]
+
+GERMAN_ROLE_QUERIES = [
+    "Finanzleiter",
+    "CFO",
+    "FP&A Manager",
+    "Leiter Finanzen",
+    "Kaufmännischer Leiter",
+    "Finanzvorstand",
+    "Controller",
+]
+
+# ═══════════════════════════════════════════════════════════
+# MULTILINGUAL — Local-language job intent queries
+# {country} placeholder is replaced at runtime with local name
+# ═══════════════════════════════════════════════════════════
+
+FRENCH_JOB_INTENT_QUERIES = [
+    '"Responsable FP&A" OR "Directeur Financier" "{country}" site:linkedin.com/jobs/view',
+    '"DAF" OR "Directeur Administratif et Financier" "{country}" site:linkedin.com/jobs/view',
+    '"transformation financière" ("manager" OR "directeur") "{country}" site:linkedin.com/jobs/view',
+    '"contrôle de gestion" ("automatiser" OR "optimiser") "{country}" site:linkedin.com/jobs/view',
+    '"cabinet comptable" ("recrute" OR "embauche") "{country}" site:linkedin.com/jobs/view',
+    # High-intent French patterns
+    '"premier recrutement FP&A" "{country}" site:linkedin.com/jobs/view',
+    '"première embauche finance" "{country}" site:linkedin.com/jobs/view',
+    '"automatiser" "reporting financier" "recrutement" "{country}" site:linkedin.com/jobs/view',
+    '"remplacer Excel" "finance" "{country}" site:linkedin.com/jobs/view',
+    '("Series A" OR "Series B") ("Directeur Financier" OR "DAF") "{country}" site:linkedin.com/jobs/view',
+    '"construire la fonction finance" "{country}" site:linkedin.com/jobs/view',
+]
+
+GERMAN_JOB_INTENT_QUERIES = [
+    '"FP&A Manager" OR "Finanzleiter" "{country}" site:linkedin.com/jobs/view',
+    '"Kaufmännischer Leiter" OR "Finanzvorstand" "{country}" site:linkedin.com/jobs/view',
+    '"Finanzplanung" ("automatisieren" OR "optimieren") "{country}" site:linkedin.com/jobs/view',
+    '"Finanzcontrolling" ("digitalisieren" OR "modernisieren") "{country}" site:linkedin.com/jobs/view',
+    '"Steuerberatung" OR "Wirtschaftsprüfung" ("suchen" OR "einstellen") "{country}" site:linkedin.com/jobs/view',
+    # High-intent German patterns
+    '"erste FP&A Stelle" "{country}" site:linkedin.com/jobs/view',
+    '"erste Finanzeinstellung" "{country}" site:linkedin.com/jobs/view',
+    '"Excel ersetzen" "Finanzen" "{country}" site:linkedin.com/jobs/view',
+    '"Finanzfunktion aufbauen" "{country}" site:linkedin.com/jobs/view',
+    '("Series A" OR "Series B") ("CFO" OR "Finanzleiter") "{country}" site:linkedin.com/jobs/view',
+    '"automatisieren" "Finanzreporting" "Einstellung" "{country}" site:linkedin.com/jobs/view',
+]
+
+# ═══════════════════════════════════════════════════════════
+# MULTILINGUAL — Local-language public signal (intent) queries
+# {country} placeholder is replaced at runtime with local name
+# ═══════════════════════════════════════════════════════════
+
+FRENCH_INTENT_QUERIES = [
+    '"Directeur Financier" "reporting" OR "clôture" OR "prévision" "{country}" site:linkedin.com',
+    '"transformation financière" "{country}" site:linkedin.com',
+    '"nous recrutons" "FP&A" OR "finance" site:linkedin.com "{country}"',
+    '"processus financier" "automatiser" OR "optimiser" "{country}" site:linkedin.com',
+    'site:linkedin.com "DAF" OR "Directeur Financier" "challenge" OR "problème" "{country}"',
+    '"Series A" OR "levée de fonds" "finance" "{country}" site:linkedin.com',
+    '"cabinet comptable" "clients" "reporting" "{country}" site:linkedin.com',
+]
+
+GERMAN_INTENT_QUERIES = [
+    'site:linkedin.com "CFO" OR "Finanzleiter" "FP&A" "Herausforderung" OR "Problem" "{country}"',
+    'site:linkedin.com "Finanzplanung" ("automatisieren" OR "optimieren") "{country}"',
+    '"wir suchen" "FP&A" OR "Finanzcontrolling" site:linkedin.com "{country}"',
+    '"Finanzprozesse" "digitalisieren" OR "modernisieren" "{country}" site:linkedin.com',
+    'site:linkedin.com "neuer CFO" OR "CFO gesucht" "{country}"',
+    '"Series A" OR "Finanzierungsrunde" "CFO" OR "Finanzen" "{country}" site:linkedin.com',
+    '"Steuerberatung" OR "Wirtschaftsprüfung" "Mandanten" "Reporting" "{country}" site:linkedin.com',
+]
+
+# ═══════════════════════════════════════════════════════════
+# MULTILINGUAL — Local-language scale-up founder signals (Segment 1)
+# {country} placeholder is replaced at runtime with local name
+# ═══════════════════════════════════════════════════════════
+
+FRENCH_SCALEUP_FOUNDER_QUERIES = [
+    'site:linkedin.com ("fondateur" OR "CEO") ("Series A" OR "levée de fonds") "finance" "{country}"',
+    'site:linkedin.com "vient de lever" ("DAF" OR "finance" OR "FP&A") "{country}"',
+    'site:linkedin.com "scaling" ("fonction finance" OR "FP&A" OR "reporting") "{country}"',
+    'site:linkedin.com "premier DAF" OR "première embauche finance" "{country}"',
+]
+
+GERMAN_SCALEUP_FOUNDER_QUERIES = [
+    'site:linkedin.com ("Gründer" OR "CEO") ("Series A" OR "Finanzierungsrunde") "Finanzen" "{country}"',
+    'site:linkedin.com "gerade finanziert" ("CFO" OR "Finanzen" OR "FP&A") "{country}"',
+    'site:linkedin.com "Skalierung" ("Finanzabteilung" OR "FP&A" OR "Reporting") "{country}"',
+    'site:linkedin.com "erster CFO" OR "erste Finanzeinstellung" "{country}"',
+]
+
+# ═══════════════════════════════════════════════════════════
+# MULTILINGUAL — Local-language boutique signals (Segment 3)
+# {country} placeholder is replaced at runtime with local name
+# ═══════════════════════════════════════════════════════════
+
+FRENCH_BOUTIQUE_QUERIES = [
+    'site:linkedin.com ("DAF externalisé" OR "DAF à temps partagé") "{country}" ("clients" OR "reporting")',
+    'site:linkedin.com ("cabinet comptable" OR "expert-comptable") ("automatiser" OR "digitaliser" OR "IA") "{country}"',
+    '"{country}" "DAF externalisé" ("reporting" OR "FP&A") site:linkedin.com',
+    'site:linkedin.com "Associé" ("cabinet comptable" OR "expertise comptable") "clients" "{country}"',
+]
+
+GERMAN_BOUTIQUE_QUERIES = [
+    'site:linkedin.com ("externer CFO" OR "CFO auf Zeit") "{country}" ("Mandanten" OR "Reporting")',
+    'site:linkedin.com ("Steuerberater" OR "Wirtschaftsprüfer") ("digitalisieren" OR "automatisieren" OR "KI") "{country}"',
+    '"{country}" "externer CFO" ("Reporting" OR "FP&A") site:linkedin.com',
+    'site:linkedin.com "Geschäftsführer" ("Steuerberatung" OR "Wirtschaftsprüfung") "Mandanten" "{country}"',
+]
+
+# ═══════════════════════════════════════════════════════════
+# MULTILINGUAL — Country-language mapping and local names
+# ═══════════════════════════════════════════════════════════
+
+COUNTRY_LANGUAGES = {
+    "UK":          ["english"],
+    "Ireland":     ["english"],
+    "France":      ["french"],
+    "Germany":     ["german"],
+    "Switzerland": ["german", "french"],
+    "Luxembourg":  ["french"],
+}
+
+# Local-language country names used in search queries
+COUNTRY_LOCAL_NAMES = {
+    "France":      {"french": "France"},
+    "Germany":     {"german": "Deutschland"},
+    "Switzerland": {"german": "Schweiz", "french": "Suisse"},
+    "Luxembourg":  {"french": "Luxembourg"},
+    "UK":          {"english": "UK"},
+    "Ireland":     {"english": "Ireland"},
+}
+
+# ═══════════════════════════════════════════════════════════
+# STAGE 2 — Public signal search patterns
+# {country} placeholder is replaced at runtime
+# ═══════════════════════════════════════════════════════════
+
+PUBLIC_SIGNAL_QUERIES_A = [
+    'site:linkedin.com ("CFO" OR "Finance Director") "FP&A" ("challenge" OR "problem" OR "broken" OR "struggling") "{country}"',
+    'site:linkedin.com "head of finance" ("forecasting" OR "reporting" OR "close process") "{country}"',
+    'site:linkedin.com ("scale-up" OR "scaleup") "CFO" "financial reporting" "{country}"',
+    '("CFO" OR "Finance Director") "{country}" ("we need" OR "looking for") ("FP&A" OR "finance automation")',
+    'site:linkedin.com "just hired" ("CFO" OR "Finance Director") "{country}"',
+    'site:linkedin.com "finance transformation" "{country}" ("excited" OR "starting" OR "joining")',
+    # High-specificity pain and appointment signals
+    'site:linkedin.com ("CFO" OR "Finance Director") ("we outgrew" OR "outgrew") ("Excel" OR "spreadsheet") "{country}"',
+    'site:linkedin.com "Head of FP&A" ("manual" OR "painful" OR "broken") "reporting" "{country}"',
+    'site:linkedin.com ("just appointed" OR "just joined") ("CFO" OR "Finance Director") "{country}"',
+    'site:linkedin.com ("new CFO" OR "new Finance Director") "excited to join" "{country}"',
+    'site:linkedin.com "finance transformation" ("just started" OR "kicking off") "{country}"',
+    '"we are looking for" ("first CFO" OR "first Finance Director") site:linkedin.com "{country}"',
+]
+
+PUBLIC_SIGNAL_QUERIES_B = [
+    '"{country}" "finance transformation" ("ERP" OR "NetSuite" OR "Sage" OR "SAP") site:linkedin.com',
+    '"{country}" ("Series A" OR "Series B" OR "Series C") "CFO" "finance" site:linkedin.com',
+    '"{country}" "new CFO" OR "appointed CFO" OR "CFO joins" 2025 OR 2026',
+    '"{country}" "FP&A" "hiring" "scale" site:linkedin.com',
+]
+
+# ═══════════════════════════════════════════════════════════
+# STAGE 2 — Scale-up founder signal patterns (Segment 1)
+# {country} placeholder is replaced at runtime
+# ═══════════════════════════════════════════════════════════
+
+SCALEUP_FOUNDER_SIGNAL_QUERIES = [
+    'site:linkedin.com ("founder" OR "CEO") ("Series A" OR "Series B") "finance" "{country}"',
+    'site:linkedin.com "just raised" ("CFO" OR "finance" OR "FP&A") "{country}"',
+    'site:linkedin.com "scaling" ("finance function" OR "FP&A" OR "reporting") "{country}"',
+    'site:linkedin.com "first CFO" OR "first finance hire" "{country}"',
+]
+
+# ═══════════════════════════════════════════════════════════
+# STAGE 2 — Accounting boutique signal patterns (Segment 3)
+# {country} placeholder is replaced at runtime
+# ═══════════════════════════════════════════════════════════
+
+BOUTIQUE_SIGNAL_QUERIES = [
+    'site:linkedin.com ("outsourced CFO" OR "fractional CFO") "{country}" ("clients" OR "reporting")',
+    'site:linkedin.com "accounting firm" ("automate" OR "technology" OR "AI") "{country}"',
+    '"{country}" "CFO as a service" ("reporting" OR "FP&A") site:linkedin.com',
+    'site:linkedin.com "Managing Partner" ("accounting" OR "advisory") "clients" "{country}"',
+]
+
+# ═══════════════════════════════════════════════════════════
+# RECENCY DECAY — applied to raw_intent_score in Stage 3
+# Keys are upper bounds (days), values are multipliers
+# ═══════════════════════════════════════════════════════════
+
+RECENCY_DECAY = {
+    14: 1.00,   # 0–14 days:  full weight — pain is current and acute
+    30: 0.75,   # 15–30 days: high relevance
+    60: 0.45,   # 31–60 days: moderate relevance
+    90: 0.20,   # 61–90 days: low relevance — retain only if raw score was 9-10
+}
+
+# Multiplier when no signal date is available
+RECENCY_UNKNOWN_MULTIPLIER = 0.60
+
+# Signals older than this many days are discarded entirely
+RECENCY_DISCARD_AFTER_DAYS = 90
+
+# ═══════════════════════════════════════════════════════════
+# CLUSTER BOOST — applied when multiple signals map to one company
+# Keys are signal counts (3 means 3+), values are multipliers
+# ═══════════════════════════════════════════════════════════
+
+CLUSTER_BOOST = {
+    1: 1.00,   # Single signal, no boost
+    2: 1.25,   # Two independent signals
+    3: 1.50,   # Three or more signals
+}
+
+# Extra bonus when signals come from BOTH source types (job + public)
+CLUSTER_CROSS_SOURCE_BONUS = 0.20
+
+# ═══════════════════════════════════════════════════════════
+# SCORING THRESHOLDS
+# ═══════════════════════════════════════════════════════════
+
+# Minimum final_intent_score (after decay) to keep a lead
+INTENT_SCORE_THRESHOLD = 5.0
+
+# ═══════════════════════════════════════════════════════════
+# APIFY SETTINGS
+# ═══════════════════════════════════════════════════════════
+
+# Max organic results per search query
+MAX_RESULTS_PER_QUERY = 10
+
+# Delay between consecutive Apify search queries (seconds)
+# Prevents rate-limit cascades when running 90+ queries
+APIFY_QUERY_DELAY_SECONDS = 3.0
+
+# Apify actor for Google search scraping
+APIFY_ACTOR_ID = "apify/google-search-scraper"
+
+# ═══════════════════════════════════════════════════════════
+# GEMINI SETTINGS
+# ═══════════════════════════════════════════════════════════
+
+# Model to use for all AI scoring and classification
+GEMINI_MODEL = "gemini-2.5-flash"
+
+# Delay between consecutive Gemini API calls (seconds)
+GEMINI_DELAY_SECONDS = 1.5
+
+# ═══════════════════════════════════════════════════════════
+# CSV FILE PATHS
+# ═══════════════════════════════════════════════════════════
+
+RAW_JOBS_CSV = DATA_DIR / "raw_job_signals.csv"
+RAW_SIGNALS_CSV = DATA_DIR / "raw_public_signals.csv"
+SCORED_CSV = DATA_DIR / "scored_leads.csv"
+CLUSTERED_CSV = DATA_DIR / "clustered_leads.csv"
+VALIDATED_CSV = DATA_DIR / "validated_companies.csv"
+ENRICHED_CSV = DATA_DIR / "enriched_leads.csv"
+
+# ═══════════════════════════════════════════════════════════
+# FIELD DEFINITIONS — column orderings for each stage
+# ═══════════════════════════════════════════════════════════
+
+RAW_SIGNAL_FIELDS = [
+    "url", "title", "snippet", "domain", "search_query",
+    "country", "date_scraped", "source_type", "signal_date",
+    "query_language",
+]
+
+SCORED_FIELDS = [
+    "url", "title", "snippet", "domain", "search_query",
+    "country", "date_scraped", "source_type", "signal_date",
+    "query_language",
+    "company_name", "company_size", "industry",
+    "buyer_role", "buyer_seniority",
+    "pain_category", "pain_evidence", "buying_trigger",
+    "urgency", "raw_intent_score", "intent_reasoning",
+    "outreach_angle", "icp_segment", "icp_segment_confidence",
+    "disqualify", "disqualify_reason",
+    "days_since_posted", "recency_multiplier", "final_intent_score",
+]
+
+CLUSTERED_FIELDS = [
+    "company_name", "country", "industry", "company_size",
+    "buyer_role", "buyer_seniority", "pain_category",
+    "pain_evidence", "buying_trigger", "urgency",
+    "raw_intent_score", "final_intent_score",
+    "signal_date", "days_since_posted", "recency_multiplier",
+    "intent_reasoning", "outreach_angle",
+    "icp_segment", "icp_segment_confidence",
+    "signal_count", "base_score", "cluster_boost_applied",
+    "composite_score", "all_source_urls",
+]
+
+VALIDATED_FIELDS = [
+    "company_name", "country", "industry", "company_size",
+    "buyer_role", "buyer_seniority", "pain_category",
+    "pain_evidence", "buying_trigger", "urgency",
+    "raw_intent_score", "final_intent_score",
+    "signal_date", "days_since_posted", "recency_multiplier",
+    "intent_reasoning", "outreach_angle",
+    "icp_segment", "icp_segment_confidence",
+    "signal_count", "base_score", "cluster_boost_applied",
+    "composite_score", "all_source_urls",
+    "homepage_url", "company_what_they_do", "estimated_employee_count",
+    "client_type", "revenue_model", "finance_complexity", "growth_signals",
+    "icp_segment_confirmed", "company_fit_score", "company_fit_reasoning",
+    "company_fit_multiplier", "adjusted_composite_score", "validation_status",
+]
+
+ENRICHED_FIELDS = [
+    "company_name", "country", "industry", "company_size",
+    "buyer_role", "buyer_seniority", "pain_category",
+    "pain_evidence", "buying_trigger", "urgency",
+    "raw_intent_score", "final_intent_score",
+    "signal_date", "days_since_posted", "recency_multiplier",
+    "intent_reasoning", "outreach_angle",
+    "icp_segment", "icp_segment_confidence",
+    "signal_count", "base_score", "cluster_boost_applied",
+    "composite_score", "all_source_urls",
+    "homepage_url", "company_what_they_do", "estimated_employee_count",
+    "client_type", "revenue_model", "finance_complexity", "growth_signals",
+    "icp_segment_confirmed", "company_fit_score", "company_fit_reasoning",
+    "company_fit_multiplier", "adjusted_composite_score", "validation_status",
+    "decision_maker_found", "decision_maker_name", "decision_maker_role",
+    "decision_maker_seniority", "linkedin_url", "dm_confidence",
+    "dm_confidence_reasoning",
+]
+
+EXPORT_FIELDS = [
+    "Rank", "ICP Segment", "ICP Segment Confidence",
+    "Company Name", "Country", "Industry", "Company Size",
+    "What Company Does", "Estimated Employees",
+    "Client Type", "Finance Complexity", "Growth Signals",
+    "Buyer Role", "Buyer Seniority",
+    "Decision Maker Found", "Decision Maker Name", "Decision Maker Role",
+    "LinkedIn URL", "DM Confidence",
+    "Pain Category", "Raw Intent Score", "Days Since Posted",
+    "Recency Multiplier", "Final Intent Score", "Signal Count",
+    "Composite Score", "Company Fit Score", "Company Fit Multiplier",
+    "Adjusted Composite Score", "Cluster Boost Applied",
+    "Buying Trigger", "Urgency", "Pain Evidence", "Outreach Angle",
+    "Signal Date", "Source URLs",
+]
+
+# ═══════════════════════════════════════════════════════════
+# ICP SEGMENTS
+# ═══════════════════════════════════════════════════════════
+
+ICP_SEGMENTS = [
+    "Scale-Up Founder",
+    "Large SME Finance Leader",
+    "Accounting Boutique CEO",
+    "Unknown",
+]
+
+# ═══════════════════════════════════════════════════════════
+# COMPANY VALIDATION (Stage 4b)
+# ═══════════════════════════════════════════════════════════
+
+COMPANY_FIT_MULTIPLIERS = {
+    "high":   1.30,   # fit score 8-10
+    "medium": 1.00,   # fit score 6-7
+    "low":    0.60,   # fit score 4-5
+}
+COMPANY_FIT_DISQUALIFY_BELOW = 4
+HOMEPAGE_FETCH_TIMEOUT = 10
+HOMEPAGE_MAX_TEXT_CHARS = 3000
+HOMEPAGE_BATCH_SAVE_EVERY = 10
+
+# ═══════════════════════════════════════════════════════════
+# DECISION MAKER IDENTIFICATION (Stage 4c)
+# ═══════════════════════════════════════════════════════════
+
+DM_SEARCH_DELAY_SECONDS = 2
+DM_MAX_SEARCH_RESULTS = 3
+DM_SEARCH_FALLBACK_ENABLED = True
+
+# ═══════════════════════════════════════════════════════════
+# JOB BOARD DOMAINS — skip when finding company homepage
+# ═══════════════════════════════════════════════════════════
+
+JOB_BOARD_DOMAINS = [
+    "linkedin.com", "indeed.com", "glassdoor.com", "stepstone.de",
+    "welcometothejungle.com", "apec.fr", "monster.com", "reed.co.uk",
+    "totaljobs.com", "jobs.ch", "jobup.ch", "google.com",
+]
